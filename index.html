@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="de">
 <head>
@@ -83,6 +82,21 @@ hr{border:0;border-top:1px solid #29415f;margin:25px 0}
 <input id="loginPassword" type="password" placeholder="Passwort">
 <button onclick="login()">Anmelden</button>
 <div id="message" class="status"></div>
+</section>
+
+<section id="securityGate" class="card hidden">
+<h2>Zusätzliche Sicherheitskontrolle</h2>
+<p>Bitte gib deinen persönlichen Sicherheitscode ein, um die Teamverwaltung zu öffnen.</p>
+<label>Dein Sicherheitscode</label>
+<input id="securityCodeInput" type="password" autocomplete="one-time-code" placeholder="Persönlichen Sicherheitscode eingeben">
+<button onclick="verifySecurityCode()">Code überprüfen</button>
+<p id="securityMessage" class="status"></p>
+<div id="ownerSecuritySetup" class="hidden">
+<hr>
+<p class="status">Für dein Owner-Konto ist noch kein Sicherheitscode eingerichtet. Du kannst hier deinen persönlichen Code erstellen.</p>
+<button class="success" onclick="createOwnSecurityCode()">Sicherheitscode für mein Owner-Konto erstellen</button>
+</div>
+<button class="secondary" onclick="logout()">Abmelden</button>
 </section>
 
 <section id="dashboard" class="hidden">
@@ -322,6 +336,45 @@ async function checkSession(){
  if(data.session)await openDashboard(data.session.user);
 }
 
+async function showSecurityGate(){
+ document.getElementById('setup').classList.add('hidden');
+ document.getElementById('auth').classList.add('hidden');
+ document.getElementById('dashboard').classList.add('hidden');
+ document.getElementById('securityGate').classList.remove('hidden');
+ document.getElementById('ownerSecuritySetup').classList.toggle(
+  'hidden',!currentProfile||currentProfile.role!=='owner'
+ );
+ document.getElementById('securityMessage').textContent=
+  'Dein Sicherheitscode wurde noch nicht bestätigt. Bitte gib ihn ein.';
+}
+
+async function verifySecurityCode(){
+ if(!db||!currentUser)return;
+ const code=document.getElementById('securityCodeInput').value.trim();
+ const message=document.getElementById('securityMessage');
+ if(!code){message.textContent='Bitte gib deinen Sicherheitscode ein.';return}
+ message.textContent='Sicherheitscode wird überprüft...';
+ const {data,error}=await db.rpc('verify_my_security_code',{p_code:code});
+ if(error){message.textContent='Prüfung fehlgeschlagen: '+error.message;return}
+ if(data!==true){message.textContent='Der Sicherheitscode ist falsch. Bitte versuche es erneut.';return}
+ document.getElementById('securityCodeInput').value='';
+ message.textContent='Sicherheitscode bestätigt.';
+ await openDashboard(currentUser);
+}
+
+async function createOwnSecurityCode(){
+ if(!db||!currentUser||!currentProfile||currentProfile.role!=='owner'){
+  alert('Nur der Owner kann diese Funktion verwenden.');return;
+ }
+ const {data,error}=await db.rpc('owner_create_member_security_code',{p_user_id:currentUser.id});
+ if(error){alert('Sicherheitscode konnte nicht erstellt werden: '+error.message);return}
+ const code=data&&data.code;
+ if(!code){alert('Es wurde kein Sicherheitscode zurückgegeben.');return}
+ document.getElementById('securityCodeInput').value=code;
+ alert('Dein neuer persönlicher Sicherheitscode lautet:\n\n'+code+'\n\nSpeichere ihn sicher ab. Er wird dir später nicht erneut angezeigt.');
+ document.getElementById('securityMessage').textContent='Code erstellt. Gib ihn jetzt in das Feld ein und bestätige ihn.';
+}
+
 async function openDashboard(user){
  currentUser=user;
 
@@ -372,6 +425,19 @@ async function openDashboard(user){
   currentProfile.display_name=data.display_name;
  }
 
+ if(approvedRoles.includes(data.role)){
+  const {data:securityVerified,error:securityError}=await db.rpc('my_security_is_verified');
+  if(securityError){
+   document.getElementById('message').textContent='Sicherheitsprüfung konnte nicht geladen werden: '+securityError.message;
+   return;
+  }
+  if(securityVerified!==true){
+   await showSecurityGate();
+   return;
+  }
+ }
+
+ document.getElementById('securityGate').classList.add('hidden');
  document.getElementById('auth').classList.add('hidden');
  document.getElementById('setup').classList.add('hidden');
  document.getElementById('dashboard').classList.remove('hidden');
@@ -409,6 +475,12 @@ async function checkCurrentAccess(){
  if(error)return;
  if(data===false){
   alert('Dein Zugang zur Webseite ist nicht mehr aktiv.');
+  await logout();
+  return;
+ }
+ const {data:verified, error:securityError}=await db.rpc('my_security_is_verified');
+ if(!securityError&&verified!==true){
+  alert('Deine Sicherheitsfreigabe wurde zurückgesetzt. Bitte melde dich erneut an und gib deinen Sicherheitscode ein.');
   await logout();
  }
 }
@@ -678,11 +750,8 @@ async function loadAnnouncements(){
 
   const creator=document.createElement('p');
   creator.className='small';
-  creator.textContent='Erstellt von: '+(
-   announcement.created_by===currentUser.id
-    ?'Dir'
-    :'Serverleitung'
-  );
+  creator.textContent='Erstellt von: '+
+   (announcement.created_by===currentUser.id?'Dir':'Serverleitung');
   card.appendChild(creator);
 
   if(canManage()){
@@ -891,6 +960,8 @@ async function loadMembers(){
  const {data,error}=await db.rpc('get_owner_team');
  if(error){msg.textContent='Fehler beim Laden: '+error.message;return}
 
+ const {data:securityRows,error:securityListError}=await db.rpc('owner_list_member_security_status');
+
  const members=data||[];
  msg.textContent=members.length+' Mitglieder gefunden.';
  if(!members.length){list.textContent='Keine Mitglieder vorhanden.';return}
@@ -981,6 +1052,42 @@ async function loadMembers(){
   }
   card.appendChild(state);
 
+  if(isOwner()&&member.role!=='pending'){
+   const securityDivider=document.createElement('hr');
+   card.appendChild(securityDivider);
+   const securityHeading=document.createElement('h3');
+   securityHeading.textContent='Persönliche Sicherheitskontrolle';
+   card.appendChild(securityHeading);
+
+   const securityStatus=document.createElement('p');
+   securityStatus.className='small';
+   const securityRow=!securityListError&&(securityRows||[]).find(row=>row.user_id===member.id);
+   if(securityListError){
+    securityStatus.textContent='Sicherheitsstatus konnte nicht geladen werden: '+securityListError.message;
+   }else if(!securityRow||!securityRow.has_code){
+    securityStatus.textContent='Noch kein Sicherheitscode eingerichtet.';
+   }else if(securityRow.verified_at){
+    securityStatus.textContent='Verifiziert am '+new Date(securityRow.verified_at).toLocaleString('de-DE');
+   }else{
+    securityStatus.textContent='Code vorhanden – Sicherheitskontrolle steht noch aus.';
+   }
+   card.appendChild(securityStatus);
+
+   const issueCodeButton=document.createElement('button');
+   issueCodeButton.className='success';
+   issueCodeButton.textContent=securityRow&&securityRow.has_code?'Sicherheitscode ändern':'Sicherheitscode erstellen';
+   issueCodeButton.onclick=()=>createMemberSecurityCode(member.id,member.display_name||'Mitglied');
+   card.appendChild(issueCodeButton);
+
+   if(securityRow&&securityRow.has_code){
+    const resetSecurityButton=document.createElement('button');
+    resetSecurityButton.className='warning';
+    resetSecurityButton.textContent='Sicherheitskontrolle zurücksetzen';
+    resetSecurityButton.onclick=()=>resetMemberSecurity(member.id,member.display_name||'Mitglied');
+    card.appendChild(resetSecurityButton);
+   }
+  }
+
   if(member.role==='pending'){
    const approveButton=document.createElement('button');
    approveButton.className='success';
@@ -1053,6 +1160,27 @@ async function loadMembers(){
 
   list.appendChild(card);
  });
+}
+
+// SICHERHEITSCODES DURCH DEN OWNER VERWALTEN
+async function createMemberSecurityCode(id,name){
+ if(!isOwner()){alert('Nur der Owner darf Sicherheitscodes verwalten.');return}
+ if(!confirm('Möchtest du einen neuen Sicherheitscode für '+name+' erstellen? Der bisherige Code wird dadurch ungültig.'))return;
+ const {data,error}=await db.rpc('owner_create_member_security_code',{p_user_id:id});
+ if(error){alert('Sicherheitscode konnte nicht erstellt werden: '+error.message);return}
+ if(!data||!data.code){alert('Es wurde kein Sicherheitscode zurückgegeben.');return}
+ alert('Neuer Sicherheitscode für '+name+':\n\n'+data.code+'\n\nBitte übermittle den Code sicher an das Mitglied. Er wird nur jetzt angezeigt.');
+ await loadMembers();
+}
+
+async function resetMemberSecurity(id,name){
+ if(!isOwner()){alert('Nur der Owner darf die Sicherheitskontrolle zurücksetzen.');return}
+ if(!confirm('Die Sicherheitskontrolle von '+name+' zurücksetzen? Der bisherige Code bleibt gültig, muss aber erneut eingegeben werden.'))return;
+ const {data,error}=await db.rpc('owner_reset_member_security_check',{p_user_id:id});
+ if(error){alert('Sicherheitskontrolle konnte nicht zurückgesetzt werden: '+error.message);return}
+ if(data!==true){alert('Es wurde keine Sicherheitskontrolle zurückgesetzt.');return}
+ alert('Die Sicherheitskontrolle von '+name+' wurde zurückgesetzt.');
+ await loadMembers();
 }
 
 // SPEICHERN VON MITGLIEDERN ÜBER DIE SUPABASE-RPC
