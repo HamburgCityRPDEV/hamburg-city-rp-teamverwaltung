@@ -1,0 +1,1593 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hamburg City RP | Teamverwaltung</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080d18;color:#edf4ff;font-family:Arial,sans-serif}
+header{background:#101b30;padding:22px;border-bottom:2px solid #168bff}
+h1{margin:0;color:#45a5ff;font-size:25px}
+header p{color:#9eb3d1;margin-bottom:0}
+main{max-width:1100px;margin:30px auto;padding:15px}
+.card{background:#111d32;border:1px solid #263d5d;border-radius:13px;padding:22px;margin-bottom:18px}
+h2{color:#55aaff;margin-top:0}
+h3{color:#8bc5ff}
+input,select,textarea{width:100%;padding:13px;margin:8px 0 15px;border-radius:7px;border:1px solid #385477;background:#091426;color:white;font-family:Arial,sans-serif}
+textarea{min-height:100px;resize:vertical}
+button{background:#087de0;color:white;border:0;border-radius:7px;padding:12px 18px;margin:5px 4px 5px 0;font-weight:bold;cursor:pointer}
+button:hover{background:#1595ff}
+.secondary{background:#263b59}
+.discord{background:#5865F2}
+.danger{background:#a83242}
+.danger:hover{background:#d94355}
+.success{background:#16794a}
+.warning{background:#806019}
+.hidden{display:none!important}
+nav{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:18px}
+.status{color:#9eb8d8;font-size:14px}
+.member,.record{background:#0b172a;border:1px solid #29415f;border-radius:9px;padding:15px;margin:12px 0}
+.member strong,.record strong{color:#68b5ff}
+.small{font-size:13px;color:#9eb3d1}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+hr{border:0;border-top:1px solid #29415f;margin:25px 0}
+.tag{display:inline-block;padding:5px 9px;border-radius:6px;background:#263b59;margin:4px 0}
+.warning-tag{background:#806019}
+.kick-tag{background:#8a4b18}
+.ban-tag{background:#8b2637}
+.online{color:#55d995}
+.offline{color:#9eb3d1}
+.big-time{font-size:27px;color:#65b5ff;font-weight:bold}
+</style>
+</head>
+<body>
+<header>
+<h1>HAMBURG CITY RP</h1>
+<p>Internes Teamverwaltungssystem</p>
+</header>
+<main>
+
+<section id="setup" class="card">
+<h2>System verbinden</h2>
+<p>Deine Supabase-Projektdaten eingeben.</p>
+<label>Project URL</label>
+<input id="projectUrl" placeholder="https://deinprojekt.supabase.co">
+<label>Public anon / publishable key</label>
+<input id="publicKey" placeholder="Öffentlicher Schlüssel">
+<button onclick="connect()">Verbinden</button>
+<p class="status">Nur den öffentlichen anon- oder publishable-Key verwenden. Niemals den service_role-Key eintragen.</p>
+</section>
+
+<section id="auth" class="card hidden">
+<h2>Team-Login</h2>
+<p class="status">Bereits registrierte Teammitglieder können sich hier anmelden.</p>
+<label>E-Mail-Adresse</label>
+<input id="loginEmail" type="email" placeholder="E-Mail">
+<label>Passwort</label>
+<input id="loginPassword" type="password" placeholder="Passwort">
+<button onclick="login()">Mit E-Mail anmelden</button>
+<hr>
+<h3>Neues Teammitglied?</h3>
+<p class="status">Für eine neue Registrierung benötigst du einen Einladungscode.</p>
+<button class="success" onclick="openInviteGate()">Mit Einladungscode registrieren</button>
+<p class="status">Die Discord-Anmeldung benötigt ebenfalls einen Einladungscode.</p>
+<div id="message" class="status"></div>
+</section>
+
+<section id="inviteGate" class="card hidden">
+<h2>Einladungscode</h2>
+<p>Gib deinen persönlichen Einladungscode ein, um die Registrierung freizuschalten oder dich mit Discord anzumelden.</p>
+<label>Einladungscode</label>
+<input id="inviteCodeInput" autocomplete="off" placeholder="Einladungscode eingeben">
+<button class="success" onclick="redeemInviteAndContinue('register')">Registrierung freischalten</button>
+<button class="discord" onclick="redeemInviteAndContinue('discord')">Mit Discord fortfahren</button>
+<button class="secondary" onclick="showLogin()">Zurück zum Login</button>
+<p id="inviteMessage" class="status"></p>
+</section>
+
+<section id="registration" class="card hidden">
+<h2>Teamkonto erstellen</h2>
+<p class="status">Der Einladungscode wurde akzeptiert. Bitte erstelle dein Konto.</p>
+<label>Benutzername</label>
+<input id="registerName" maxlength="40" placeholder="Dein gewünschter Benutzername">
+<label>E-Mail-Adresse</label>
+<input id="email" type="email" placeholder="E-Mail">
+<label>Passwort</label>
+<input id="password" type="password" placeholder="Passwort">
+<button onclick="register()">Konto erstellen</button>
+<button class="secondary" onclick="showLogin()">Abbrechen</button>
+<div id="registrationMessage" class="status"></div>
+</section>
+
+<section id="securityGate" class="card hidden">
+<h2>Zusätzliche Sicherheitskontrolle</h2>
+<p>Bitte gib deinen persönlichen Sicherheitscode ein, um die Teamverwaltung zu öffnen.</p>
+<label>Dein Sicherheitscode</label>
+<input id="securityCodeInput" type="password" autocomplete="one-time-code" placeholder="Persönlichen Sicherheitscode eingeben">
+<button onclick="verifySecurityCode()">Code überprüfen</button>
+<p id="securityMessage" class="status"></p>
+<div id="ownerSecuritySetup" class="hidden">
+<hr>
+<p class="status">Für dein Owner-Konto ist noch kein Sicherheitscode eingerichtet. Du kannst hier deinen persönlichen Code erstellen.</p>
+<button class="success" onclick="createOwnSecurityCode()">Sicherheitscode für mein Owner-Konto erstellen</button>
+</div>
+<button class="secondary" onclick="logout()">Abmelden</button>
+</section>
+
+<section id="dashboard" class="hidden">
+<div class="card">
+<h2>Willkommen bei Hamburg City RP</h2>
+<p id="welcome"></p>
+<p id="role" class="status"></p>
+<button id="linkDiscordButton" class="discord" onclick="linkDiscord()">Discord mit meinem Konto verbinden</button>
+<p id="discordMessage" class="status"></p>
+<button class="secondary" onclick="logout()">Abmelden</button>
+</div>
+
+<div id="pendingNotice" class="card hidden">
+<h2>Konto noch nicht freigeschaltet</h2>
+<p>Dein Konto wurde erstellt, muss aber erst von der Serverleitung freigeschaltet werden.</p>
+</div>
+
+<div id="mainContent">
+<nav>
+<button onclick="showPage('home')">Übersicht</button>
+<button onclick="showPage('sanctions')">Sanktionen</button>
+<button onclick="showPage('notes')">Notizen</button>
+<button onclick="showPage('announcements')">Ankündigungen</button>
+<button onclick="showPage('handbook')">Team-Handbuch</button>
+<button onclick="showPage('duty')">Dienstzeiten</button>
+<button id="membersNavButton" class="hidden" onclick="showPage('members')">Mitgliederverwaltung</button>
+<button id="inviteCodesNavButton" class="hidden" onclick="showPage('inviteCodes')">Einladungscodes</button>
+</nav>
+
+<div id="home" class="card page">
+<h2>Mitglieder-Dashboard</h2>
+<p>Willkommen im internen Verwaltungsbereich von Hamburg City RP.</p>
+<p id="homeRank" class="status"></p>
+<div class="grid">
+<div class="member"><strong>Sanktionssystem</strong><p class="small">Verwarnungen, Kicks und Banns ansehen und eintragen.</p><button onclick="showPage('sanctions')">Öffnen</button></div>
+<div class="member"><strong>Interne Notizen</strong><p class="small">Informationen für das Team erstellen und lesen.</p><button onclick="showPage('notes')">Öffnen</button></div>
+<div class="member"><strong>Dienstzeiten</strong><p class="small">Dienst starten, beenden und Zeiten einsehen.</p><button onclick="showPage('duty')">Öffnen</button></div>
+<div class="member"><strong>Ankündigungen</strong><p class="small">Wichtige Informationen der Serverleitung.</p><button onclick="showPage('announcements')">Öffnen</button></div>
+<div class="member"><strong>Team-Handbuch</strong><p class="small">Allgemeine Hinweise für das Team.</p><button onclick="showPage('handbook')">Öffnen</button></div>
+</div>
+</div>
+
+<div id="sanctions" class="card page hidden">
+<h2>Sanktionssystem</h2>
+<p class="status">Alle freigeschalteten Teammitglieder können die Maßnahmen ansehen.</p>
+<div id="sanctionFormArea">
+<h3>Neue Maßnahme eintragen</h3>
+<label>Roblox User-ID</label><input id="robloxId" placeholder="Roblox User-ID">
+<label>Roblox-Nutzername</label><input id="robloxUsername" placeholder="Roblox-Nutzername">
+<label>Art der Maßnahme</label>
+<select id="actionType">
+<option value="warning">Verwarnung</option>
+<option value="kick">Kick</option>
+<option value="ban">Bann</option>
+</select>
+<label>Grund</label><input id="sanctionTitle" placeholder="Grund der Maßnahme">
+<label>Beschreibung</label><textarea id="sanctionDetails" placeholder="Weitere Informationen zum Vorfall..."></textarea>
+<button onclick="createSanction()">Maßnahme eintragen</button>
+<p id="sanctionMessage" class="status"></p>
+</div>
+<hr><h3>Alle Maßnahmen</h3>
+<button onclick="loadSanctions()">Liste aktualisieren</button>
+<div id="sanctionList"></div>
+</div>
+
+<div id="notes" class="card page hidden">
+<h2>Interne Notizen</h2>
+<p class="status">Alle freigeschalteten Teammitglieder dürfen Notizen erstellen und ansehen. Management, Owner und Leitungsebene dürfen Notizen löschen.</p>
+
+<h3>Neue Notiz erstellen</h3>
+<label>Titel</label><input id="noteTitle" placeholder="Titel der Notiz">
+<label>Notiz</label><textarea id="noteDetails" placeholder="Schreibe hier deine Notiz..."></textarea>
+<button onclick="createNote()">Notiz speichern</button>
+<p id="noteMessage" class="status"></p>
+
+<hr><h3>Alle Notizen</h3>
+<button onclick="loadNotes()">Notizen aktualisieren</button>
+<div id="noteList"></div>
+</div>
+
+<div id="announcements" class="card page hidden">
+<h2>Ankündigungen</h2>
+<p class="status">Hier findest du wichtige Informationen und Mitteilungen der Serverleitung.</p>
+
+<div id="announcementCreateArea" class="hidden">
+<h3>Neue Ankündigung erstellen</h3>
+<label>Überschrift</label>
+<input id="announcementTitle" maxlength="120" placeholder="Titel der Ankündigung">
+<label>Nachricht</label>
+<textarea id="announcementDetails" placeholder="Schreibe hier deine Ankündigung..."></textarea>
+<button onclick="createAnnouncement()">Ankündigung veröffentlichen</button>
+<p id="announcementMessage" class="status"></p>
+<hr>
+</div>
+
+<h3>Alle Ankündigungen</h3>
+<button onclick="loadAnnouncements()">Ankündigungen aktualisieren</button>
+<div id="announcementList"></div>
+</div>
+
+<div id="handbook" class="card page hidden">
+<h2>Team-Handbuch</h2>
+<h3>Allgemeine Teamregeln</h3>
+<ul>
+<li>Behandle Spieler und Teammitglieder respektvoll.</li>
+<li>Nutze deine Berechtigungen verantwortungsvoll.</li>
+<li>Trage Maßnahmen mit einem nachvollziehbaren Grund ein.</li>
+<li>Interne Informationen dürfen nicht unbefugt weitergegeben werden.</li>
+<li>Bei Fragen wende dich an die Serverleitung.</li>
+</ul>
+<h3>Sanktionsregeln</h3>
+<p>Verwarnungen, Kicks und Banns müssen sachlich und nachvollziehbar dokumentiert werden.</p>
+</div>
+
+<div id="duty" class="card page hidden">
+<h2>Dienstzeiterfassung</h2>
+<div class="member">
+<h3>Mein Dienst</h3>
+<p id="dutyStatus" class="status">Status wird geladen...</p>
+<p id="dutyTimer" class="big-time">00:00:00</p>
+<button id="startDutyButton" class="success" onclick="startDuty()">Dienst starten</button>
+<button id="stopDutyButton" class="danger hidden" onclick="stopDuty()">Dienst beenden</button>
+<p id="dutyMessage" class="status"></p>
+</div>
+<hr><h3>Team-Dienstzeiten</h3>
+<button onclick="loadDutyOverview()">Übersicht aktualisieren</button>
+<div id="dutyOverview"></div>
+</div>
+
+<div id="members" class="card page hidden">
+<h2>Mitgliederverwaltung</h2>
+<p class="status">Hier verwaltest du Teamrollen, Teamränge, Freischaltungen und Mitgliederkonten.</p>
+<p class="small">Rollen und Ränge können direkt hier geändert werden. E-Mail-Adressen sind ausschließlich für den Owner sichtbar.</p>
+<button onclick="loadMembers()">Mitglieder aktualisieren</button>
+<div id="membersMessage" class="status"></div>
+<div id="membersList"></div>
+</div>
+
+<div id="inviteCodes" class="card page hidden">
+<h2>Einladungscodes verwalten</h2>
+<p class="status">Nur der Owner kann Einladungscodes erstellen, einsehen und unbenutzte Codes widerrufen.</p>
+<label>Bezeichnung (optional)</label>
+<input id="inviteCodeLabel" maxlength="80" placeholder="z. B. Einladung für neues Teammitglied">
+<button class="success" onclick="createInviteCode()">Einladungscode erstellen</button>
+<p id="inviteCodesMessage" class="status"></p>
+<hr>
+<h3>Vorhandene Einladungscodes</h3>
+<button onclick="loadInviteCodes()">Liste aktualisieren</button>
+<div id="inviteCodesList"></div>
+</div>
+
+</div>
+</section>
+</main>
+
+<script>
+let db=null,currentUser=null,currentProfile=null,activeDuty=null,dutyInterval=null;
+let registrationUnlocked=false;
+let inviteAction=null;
+const SITE_URL='https://hamburgcityrpdev.github.io/hamburg-city-rp-teamverwaltung/';
+let accessCheckInterval=null;
+
+const roleNames={
+ pending:'Ausstehend',
+ staff:'Staff',
+ moderator:'Moderator',
+ management:'Management',
+ owner:'Owner',
+ serverteam:'———Serverteam———',
+ highteam:'———Highteam———',
+ leitungsebene:'———Leitungsebene———'
+};
+
+const approvedRoles=[
+ 'staff','moderator','management','owner',
+ 'serverteam','highteam','leitungsebene'
+];
+
+function isModerator(){
+ return currentProfile&&[
+  'moderator','management','owner','highteam','leitungsebene'
+ ].includes(currentProfile.role);
+}
+
+function canManage(){
+ return currentProfile&&[
+  'management','owner','leitungsebene'
+ ].includes(currentProfile.role);
+}
+
+function isOwner(){
+ return currentProfile&&currentProfile.role==='owner';
+}
+
+function canManageMembers(){
+ return isOwner();
+}
+
+function connect(){
+ const url=document.getElementById('projectUrl').value.trim();
+ const key=document.getElementById('publicKey').value.trim();
+ if(!url||!key){alert('Bitte beide Supabase-Daten eintragen.');return}
+ try{
+  db=window.supabase.createClient(url,key);
+  localStorage.setItem('hcrp_url',url);
+  localStorage.setItem('hcrp_key',key);
+  document.getElementById('setup').classList.add('hidden');
+  showLogin();
+  checkSession();
+ }catch(e){alert('Verbindung fehlgeschlagen.')}
+}
+
+function hideAuthSections(){
+ ['auth','inviteGate','registration','securityGate','dashboard'].forEach(id=>{
+  const el=document.getElementById(id);
+  if(el)el.classList.add('hidden');
+ });
+}
+
+function showLogin(){
+ hideAuthSections();
+ document.getElementById('setup').classList.add('hidden');
+ document.getElementById('auth').classList.remove('hidden');
+ registrationUnlocked=false;
+ inviteAction=null;
+}
+
+function openInviteGate(){
+ hideAuthSections();
+ document.getElementById('setup').classList.add('hidden');
+ document.getElementById('inviteGate').classList.remove('hidden');
+ document.getElementById('inviteMessage').textContent='';
+ document.getElementById('inviteCodeInput').value='';
+}
+
+async function redeemInviteAndContinue(action){
+ if(!db){alert('Bitte zuerst das System verbinden.');return}
+ const code=document.getElementById('inviteCodeInput').value.trim();
+ const message=document.getElementById('inviteMessage');
+ if(!code){message.textContent='Bitte gib einen Einladungscode ein.';return}
+ message.textContent='Einladungscode wird geprüft...';
+ const {data,error}=await db.rpc('redeem_invite_code',{p_code:code});
+ if(error){message.textContent='Prüfung fehlgeschlagen: '+error.message;return}
+ if(data!==true){message.textContent='Der Einladungscode ist ungültig, wurde bereits verwendet oder widerrufen.';return}
+ registrationUnlocked=true;
+ inviteAction=action;
+ document.getElementById('inviteCodeInput').value='';
+ if(action==='register'){
+  hideAuthSections();
+  document.getElementById('registration').classList.remove('hidden');
+  document.getElementById('registrationMessage').textContent='Einladungscode akzeptiert. Du kannst jetzt dein Konto erstellen.';
+ }else if(action==='discord'){
+  message.textContent='Einladungscode akzeptiert. Discord-Anmeldung wird geöffnet...';
+  await continueDiscordLogin();
+ }
+}
+
+async function continueDiscordLogin(){
+ if(!db||!registrationUnlocked||inviteAction!=='discord'){
+  alert('Bitte gib zuerst einen gültigen Einladungscode ein.');
+  return;
+ }
+ const {error}=await db.auth.signInWithOAuth({
+  provider:'discord',options:{redirectTo:SITE_URL}
+ });
+ if(error){
+  document.getElementById('inviteMessage').textContent='Discord-Anmeldung fehlgeschlagen: '+error.message;
+  registrationUnlocked=false;
+  inviteAction=null;
+ }
+}
+
+async function register(){
+ if(!db)return;
+ if(!registrationUnlocked||inviteAction!=='register'){
+  alert('Bitte gib zuerst einen gültigen Einladungscode ein.');
+  showLogin();
+  return;
+ }
+ const email=document.getElementById('email').value.trim();
+ const password=document.getElementById('password').value;
+ const username=document.getElementById('registerName').value.trim();
+
+ if(!username||username.length<3){alert('Der Benutzername muss mindestens 3 Zeichen lang sein.');return}
+ if(username.length>40){alert('Der Benutzername darf höchstens 40 Zeichen lang sein.');return}
+ if(!email||password.length<8){alert('Bitte E-Mail und Passwort mit mindestens 8 Zeichen eingeben.');return}
+
+ const {data,error}=await db.auth.signUp({
+  email,password,options:{data:{display_name:username}}
+ });
+
+ document.getElementById('registrationMessage').textContent=error
+  ?error.message
+  :'Registrierung abgeschickt. Dein Konto muss noch freigeschaltet werden.';
+ if(!error){
+  registrationUnlocked=false;
+  inviteAction=null;
+ }
+}
+
+async function login(){
+ if(!db)return;
+ const email=document.getElementById('loginEmail').value.trim();
+ const password=document.getElementById('loginPassword').value;
+ const {data,error}=await db.auth.signInWithPassword({email,password});
+ if(error){document.getElementById('message').textContent=error.message;return}
+ await openDashboard(data.user);
+}
+
+async function loginWithDiscord(){
+ openInviteGate();
+ document.getElementById('inviteMessage').textContent='Für die Discord-Anmeldung wird ein Einladungscode benötigt.';
+}
+
+async function checkSession(){
+ if(!db)return;
+ const {data,error}=await db.auth.getSession();
+ if(error){document.getElementById('message').textContent=error.message;return}
+ if(data.session)await openDashboard(data.session.user);
+}
+
+async function showSecurityGate(){
+ hideAuthSections();
+ document.getElementById('setup').classList.add('hidden');
+ document.getElementById('securityGate').classList.remove('hidden');
+ document.getElementById('ownerSecuritySetup').classList.toggle(
+  'hidden',!currentProfile||currentProfile.role!=='owner'
+ );
+ document.getElementById('securityMessage').textContent=
+  'Dein Sicherheitscode wurde noch nicht bestätigt. Bitte gib ihn ein.';
+}
+
+async function verifySecurityCode(){
+ if(!db||!currentUser)return;
+ const code=document.getElementById('securityCodeInput').value.trim();
+ const message=document.getElementById('securityMessage');
+ if(!code){message.textContent='Bitte gib deinen Sicherheitscode ein.';return}
+ message.textContent='Sicherheitscode wird überprüft...';
+ const {data,error}=await db.rpc('verify_my_security_code',{p_code:code});
+ if(error){message.textContent='Prüfung fehlgeschlagen: '+error.message;return}
+ if(data!==true){message.textContent='Der Sicherheitscode ist falsch. Bitte versuche es erneut.';return}
+ document.getElementById('securityCodeInput').value='';
+ message.textContent='Sicherheitscode bestätigt.';
+ await openDashboard(currentUser);
+}
+
+async function createOwnSecurityCode(){
+ if(!db||!currentUser||!currentProfile||currentProfile.role!=='owner'){
+  alert('Nur der Owner kann diese Funktion verwenden.');return;
+ }
+ const {data,error}=await db.rpc('owner_create_member_security_code',{p_user_id:currentUser.id});
+ if(error){alert('Sicherheitscode konnte nicht erstellt werden: '+error.message);return}
+ const code=data&&data.code;
+ if(!code){alert('Es wurde kein Sicherheitscode zurückgegeben.');return}
+ document.getElementById('securityCodeInput').value=code;
+ alert('Dein neuer persönlicher Sicherheitscode lautet:\n\n'+code+'\n\nSpeichere ihn sicher ab. Er wird dir später nicht erneut angezeigt.');
+ document.getElementById('securityMessage').textContent='Code erstellt. Gib ihn jetzt in das Feld ein und bestätige ihn.';
+}
+
+async function openDashboard(user){
+ currentUser=user;
+
+ const {data:accessAllowed,error:accessError}=await db.rpc('refresh_my_access');
+ if(accessError){
+  document.getElementById('message').textContent='Zugriffsprüfung fehlgeschlagen: '+accessError.message;
+  return;
+ }
+
+ const {data,error}=await db.from('profiles')
+ .select('id,display_name,role,rank_name,is_active,ban_until,ban_reason')
+ .eq('id',user.id).single();
+
+ if(error||!data){
+  document.getElementById('auth').classList.remove('hidden');
+  document.getElementById('dashboard').classList.add('hidden');
+  document.getElementById('message').textContent='Für dein Konto wurde noch kein Teamprofil angelegt. Bitte wende dich an die Serverleitung.';
+  return;
+ }
+
+ currentProfile=data;
+
+ if(!accessAllowed||data.is_active===false){
+  let reason='Dein Zugang zur Webseite ist gesperrt.';
+  if(data.ban_until)reason+=' Deine Sperre endet am '+new Date(data.ban_until).toLocaleString('de-DE')+'.';
+  if(data.ban_reason)reason+=' Grund: '+data.ban_reason;
+  alert(reason);
+  await db.auth.signOut();
+  currentUser=null;currentProfile=null;
+  return;
+ }
+
+ if(!data.display_name){
+  const enteredName=prompt('Bitte lege deinen Benutzernamen fest:');
+  if(!enteredName||enteredName.trim().length<3){
+   alert('Bitte melde dich erneut an und gib einen gültigen Benutzernamen ein.');
+   await db.auth.signOut();
+   return;
+  }
+  const {error:nameError}=await db.from('profiles')
+   .update({display_name:enteredName.trim()})
+   .eq('id',user.id);
+  if(nameError){
+   alert('Benutzername konnte nicht gespeichert werden: '+nameError.message);
+   return;
+  }
+  data.display_name=enteredName.trim();
+  currentProfile.display_name=data.display_name;
+ }
+
+ if(approvedRoles.includes(data.role)){
+  const {data:securityVerified,error:securityError}=await db.rpc('my_security_is_verified');
+  if(securityError){
+   document.getElementById('message').textContent='Sicherheitsprüfung konnte nicht geladen werden: '+securityError.message;
+   return;
+  }
+  if(securityVerified!==true){
+   await showSecurityGate();
+   return;
+  }
+ }
+
+ hideAuthSections();
+ document.getElementById('setup').classList.add('hidden');
+ document.getElementById('dashboard').classList.remove('hidden');
+ document.getElementById('welcome').textContent='Angemeldet als '+data.display_name;
+
+ const displayRole=roleNames[data.role]||data.role||'Nicht freigeschaltet';
+ document.getElementById('role').textContent='Deine Rolle: '+displayRole;
+ document.getElementById('homeRank').textContent='Dein Teamrang: '+(data.rank_name||displayRole);
+
+ const pending=!approvedRoles.includes(data.role);
+ document.getElementById('pendingNotice').classList.toggle('hidden',!pending);
+ document.getElementById('mainContent').classList.toggle('hidden',pending);
+ document.getElementById('linkDiscordButton').classList.toggle('hidden',data.role!=='owner');
+ document.getElementById('membersNavButton').classList.toggle('hidden',!canManageMembers());
+  document.getElementById('inviteCodesNavButton').classList.toggle('hidden',!isOwner());
+
+ document.getElementById('announcementCreateArea').classList.toggle('hidden',!canManage());
+
+ document.querySelector('#actionType option[value="kick"]').disabled=!isModerator();
+ document.querySelector('#actionType option[value="ban"]').disabled=!isModerator();
+
+ if(accessCheckInterval)clearInterval(accessCheckInterval);
+ if(!pending){
+  await checkDiscordLink();
+  await loadSanctions();
+  await loadNotes();
+  await loadAnnouncements();
+  await loadMyDuty();
+  accessCheckInterval=setInterval(checkCurrentAccess,30000);
+ }
+}
+
+async function checkCurrentAccess(){
+ if(!currentUser)return;
+ const {data,error}=await db.rpc('refresh_my_access');
+ if(error)return;
+ if(data===false){
+  alert('Dein Zugang zur Webseite ist nicht mehr aktiv.');
+  await logout();
+  return;
+ }
+ const {data:verified, error:securityError}=await db.rpc('my_security_is_verified');
+ if(!securityError&&verified!==true){
+  alert('Deine Sicherheitsfreigabe wurde zurückgesetzt. Bitte melde dich erneut an und gib deinen Sicherheitscode ein.');
+  await logout();
+ }
+}
+
+async function checkDiscordLink(){
+ const message=document.getElementById('discordMessage');
+ if(!currentUser||!db)return;
+ const {data,error}=await db.auth.getUserIdentities();
+ if(error){message.textContent='Discord-Verknüpfungsstatus konnte nicht geprüft werden.';return}
+ const linked=(data.identities||[]).some(identity=>identity.provider==='discord');
+ message.textContent=linked?'Discord ist bereits mit deinem Konto verbunden.':'Dein Discord-Konto ist noch nicht verbunden.';
+}
+
+async function linkDiscord(){
+ if(!db||!currentUser||!isOwner()){alert('Bitte verwende hierfür dein bestehendes Owner-Konto.');return}
+ const {data:identityData,error:identityError}=await db.auth.getUserIdentities();
+ if(identityError){alert('Kontostatus konnte nicht geprüft werden: '+identityError.message);return}
+ const alreadyLinked=(identityData.identities||[]).some(identity=>identity.provider==='discord');
+ if(alreadyLinked){document.getElementById('discordMessage').textContent='Discord ist bereits mit deinem Konto verbunden.';return}
+ const {error}=await db.auth.linkIdentity({provider:'discord',options:{redirectTo:SITE_URL}});
+ if(error)alert('Discord-Verknüpfung fehlgeschlagen: '+error.message);
+}
+
+// SANKTIONEN
+async function createSanction(){
+ const message=document.getElementById('sanctionMessage');
+ if(!currentUser||!currentProfile||!approvedRoles.includes(currentProfile.role)){message.textContent='Du bist nicht berechtigt.';return}
+ const robloxId=document.getElementById('robloxId').value.trim();
+ const robloxUsername=document.getElementById('robloxUsername').value.trim();
+ const actionType=document.getElementById('actionType').value;
+ const title=document.getElementById('sanctionTitle').value.trim();
+ const details=document.getElementById('sanctionDetails').value.trim();
+
+ if(!robloxId||!robloxUsername||!title||!details){message.textContent='Bitte fülle alle Felder aus.';return}
+ if(!/^[0-9]+$/.test(robloxId)){message.textContent='Die Roblox User-ID darf nur Zahlen enthalten.';return}
+ if(actionType!=='warning'&&!isModerator()){message.textContent='Nur Highteam, Moderatoren und die Leitung dürfen Kicks und Banns eintragen.';return}
+
+ message.textContent='Maßnahme wird gespeichert...';
+ const {error}=await db.from('staff_records').insert({
+  module:'sanction',action_type:actionType,roblox_user_id:robloxId,
+  roblox_username:robloxUsername,player:robloxUsername,title:title,
+  details:details,status:'open',created_by:currentUser.id
+ });
+ if(error){message.textContent='Fehler beim Speichern: '+error.message;return}
+
+ ['robloxId','robloxUsername','sanctionTitle','sanctionDetails'].forEach(id=>document.getElementById(id).value='');
+ document.getElementById('actionType').value='warning';
+ message.textContent='Die Maßnahme wurde erfolgreich gespeichert.';
+ await loadSanctions();
+}
+
+async function loadSanctions(){
+ const list=document.getElementById('sanctionList');
+ if(!list||!currentProfile)return;
+ list.innerHTML='Wird geladen...';
+ const {data,error}=await db.from('staff_records')
+ .select('id,module,action_type,roblox_user_id,roblox_username,title,player,details,status,created_by,created_at')
+ .in('module',['warning','sanction']).order('created_at',{ascending:false});
+
+ if(error){list.textContent='Fehler beim Laden: '+error.message;return}
+ list.innerHTML='';
+ if(!data||!data.length){list.textContent='Bisher wurden keine Maßnahmen eingetragen.';return}
+
+ data.forEach(record=>{
+  const card=document.createElement('div');card.className='record';
+  const type=record.action_type||'warning';
+  const labels={warning:'VERWARNUNG',kick:'KICK',ban:'BANN'};
+  const tag=document.createElement('span');
+  tag.className='tag '+(type==='ban'?'ban-tag':type==='kick'?'kick-tag':'warning-tag');
+  tag.textContent=labels[type]||'VERWARNUNG';card.appendChild(tag);
+
+  const heading=document.createElement('h3');
+  heading.textContent=record.roblox_username||record.player||'Unbekannter Spieler';card.appendChild(heading);
+
+  const id=document.createElement('p');id.className='small';
+  id.textContent='Roblox User-ID: '+(record.roblox_user_id||'Nicht hinterlegt');card.appendChild(id);
+
+  const reason=document.createElement('p');reason.textContent='Grund: '+(record.title||'Keine Angabe');card.appendChild(reason);
+  const details=document.createElement('p');details.textContent=record.details||'Keine Beschreibung';card.appendChild(details);
+
+  const date=document.createElement('p');date.className='small';
+  date.textContent='Datum: '+(record.created_at?new Date(record.created_at).toLocaleString('de-DE'):'Unbekannt');card.appendChild(date);
+
+  const creator=document.createElement('p');creator.className='small';
+  creator.textContent='Eingetragen von: '+(record.created_by===currentUser.id?'Dir':'Teammitglied');card.appendChild(creator);
+
+  if(canManage()){
+   const del=document.createElement('button');del.textContent='Eintrag löschen';
+   del.className='danger';del.onclick=()=>deleteSanction(record.id);card.appendChild(del);
+  }
+  list.appendChild(card);
+ });
+}
+
+async function deleteSanction(id){
+ if(!canManage()){alert('Keine Berechtigung zum Löschen.');return}
+ if(!confirm('Möchtest du diesen Eintrag wirklich dauerhaft löschen?'))return;
+ const {data,error}=await db.from('staff_records').delete()
+ .eq('id',id).in('module',['warning','sanction']).select('id').maybeSingle();
+ if(error){alert('Fehler beim Löschen: '+error.message);return}
+ if(!data){alert('Der Eintrag wurde nicht gelöscht. Bitte prüfe die Supabase-Berechtigungen.');return}
+ alert('Eintrag erfolgreich gelöscht.');await loadSanctions();
+}
+
+// NOTIZEN
+async function createNote(){
+ const message=document.getElementById('noteMessage');
+ if(!currentUser||!currentProfile||!approvedRoles.includes(currentProfile.role)){message.textContent='Du hast keine Berechtigung.';return}
+ const title=document.getElementById('noteTitle').value.trim();
+ const details=document.getElementById('noteDetails').value.trim();
+ if(!title||!details){message.textContent='Bitte Titel und Notiz ausfüllen.';return}
+
+ const {error}=await db.from('staff_records').insert({
+  module:'note',title,details,status:'open',created_by:currentUser.id
+ });
+ if(error){message.textContent='Fehler beim Speichern: '+error.message;return}
+
+ document.getElementById('noteTitle').value='';
+ document.getElementById('noteDetails').value='';
+ message.textContent='Notiz gespeichert.';
+ await loadNotes();
+}
+
+async function loadNotes(){
+ const list=document.getElementById('noteList');
+ if(!list||!currentProfile)return;
+ list.innerHTML='Notizen werden geladen...';
+ const {data,error}=await db.from('staff_records')
+ .select('id,title,details,created_by,created_at')
+ .eq('module','note').order('created_at',{ascending:false});
+
+ if(error){list.textContent='Fehler beim Laden: '+error.message;return}
+ list.innerHTML='';
+ if(!data||!data.length){list.textContent='Noch keine Notizen vorhanden.';return}
+
+ data.forEach(note=>{
+  const card=document.createElement('div');card.className='record';
+  const heading=document.createElement('strong');heading.textContent=note.title||'Notiz';card.appendChild(heading);
+  const details=document.createElement('p');details.textContent=note.details||'';card.appendChild(details);
+  const date=document.createElement('p');date.className='small';
+  date.textContent='Erstellt: '+(note.created_at?new Date(note.created_at).toLocaleString('de-DE'):'Unbekannt');card.appendChild(date);
+
+  if(canManage()){
+   const del=document.createElement('button');
+   del.className='danger';
+   del.textContent='Notiz löschen';
+   del.onclick=()=>deleteNote(note.id);
+   card.appendChild(del);
+  }
+
+  list.appendChild(card);
+ });
+}
+
+async function deleteNote(id){
+ if(!canManage()){
+  alert('Nur Management, Owner und Leitungsebene dürfen Notizen löschen.');
+  return;
+ }
+
+ if(!confirm('Möchtest du diese Notiz wirklich dauerhaft löschen?'))return;
+
+ const {data,error}=await db.from('staff_records')
+ .delete()
+ .eq('id',id)
+ .eq('module','note')
+ .select('id')
+ .maybeSingle();
+
+ if(error){
+  alert('Fehler beim Löschen: '+error.message);
+  return;
+ }
+
+ if(!data){
+  alert('Die Notiz wurde nicht gelöscht. Bitte prüfe die Supabase-Berechtigungen.');
+  return;
+ }
+
+ alert('Notiz erfolgreich gelöscht.');
+ await loadNotes();
+}
+
+// ANKÜNDIGUNGEN
+async function createAnnouncement(){
+ const message=document.getElementById('announcementMessage');
+
+ if(!currentUser||!canManage()){
+  message.textContent='Nur Management, Owner und Leitungsebene dürfen Ankündigungen erstellen.';
+  return;
+ }
+
+ const title=document.getElementById('announcementTitle').value.trim();
+ const details=document.getElementById('announcementDetails').value.trim();
+
+ if(!title||!details){
+  message.textContent='Bitte Überschrift und Nachricht ausfüllen.';
+  return;
+ }
+
+ message.textContent='Ankündigung wird veröffentlicht...';
+
+ const {error}=await db.from('staff_records').insert({
+  module:'announcement',
+  title:title,
+  details:details,
+  status:'open',
+  created_by:currentUser.id
+ });
+
+ if(error){
+  message.textContent='Fehler beim Veröffentlichen: '+error.message;
+  return;
+ }
+
+ document.getElementById('announcementTitle').value='';
+ document.getElementById('announcementDetails').value='';
+ message.textContent='Ankündigung erfolgreich veröffentlicht.';
+
+ await loadAnnouncements();
+}
+
+async function loadAnnouncements(){
+ const list=document.getElementById('announcementList');
+ if(!list||!currentProfile)return;
+
+ list.textContent='Ankündigungen werden geladen...';
+
+ const {data,error}=await db.from('staff_records')
+ .select('id,title,details,created_by,created_at')
+ .eq('module','announcement')
+ .order('created_at',{ascending:false});
+
+ if(error){
+  list.textContent='Fehler beim Laden der Ankündigungen: '+error.message;
+  return;
+ }
+
+ list.innerHTML='';
+
+ if(!data||!data.length){
+  list.textContent='Aktuell gibt es keine Ankündigungen.';
+  return;
+ }
+
+ data.forEach(announcement=>{
+  const card=document.createElement('div');
+  card.className='record';
+
+  const heading=document.createElement('h3');
+  heading.textContent=announcement.title||'Ankündigung';
+  card.appendChild(heading);
+
+  const details=document.createElement('p');
+  details.style.whiteSpace='pre-wrap';
+  details.textContent=announcement.details||'';
+  card.appendChild(details);
+
+  const date=document.createElement('p');
+  date.className='small';
+  date.textContent='Veröffentlicht: '+(
+   announcement.created_at
+    ?new Date(announcement.created_at).toLocaleString('de-DE')
+    :'Unbekannt'
+  );
+  card.appendChild(date);
+
+  const creator=document.createElement('p');
+  creator.className='small';
+  creator.textContent='Erstellt von: '+
+   (announcement.created_by===currentUser.id?'Dir':'Serverleitung');
+  card.appendChild(creator);
+
+  if(canManage()){
+   const editButton=document.createElement('button');
+   editButton.textContent='Bearbeiten';
+   editButton.onclick=()=>editAnnouncement(
+    announcement.id,
+    announcement.title||'',
+    announcement.details||''
+   );
+   card.appendChild(editButton);
+
+   const deleteButton=document.createElement('button');
+   deleteButton.className='danger';
+   deleteButton.textContent='Ankündigung löschen';
+   deleteButton.onclick=()=>deleteAnnouncement(announcement.id);
+   card.appendChild(deleteButton);
+  }
+
+  list.appendChild(card);
+ });
+}
+
+async function editAnnouncement(id,oldTitle,oldDetails){
+ if(!canManage()){
+  alert('Nur Management, Owner und Leitungsebene dürfen Ankündigungen bearbeiten.');
+  return;
+ }
+
+ const newTitle=prompt('Neue Überschrift der Ankündigung:',oldTitle);
+ if(newTitle===null)return;
+
+ const title=newTitle.trim();
+ if(!title){
+  alert('Die Überschrift darf nicht leer sein.');
+  return;
+ }
+
+ const newDetails=prompt('Neue Nachricht der Ankündigung:',oldDetails);
+ if(newDetails===null)return;
+
+ const details=newDetails.trim();
+ if(!details){
+  alert('Die Nachricht darf nicht leer sein.');
+  return;
+ }
+
+ const {data,error}=await db.from('staff_records')
+ .update({title:title,details:details})
+ .eq('id',id)
+ .eq('module','announcement')
+ .select('id')
+ .maybeSingle();
+
+ if(error){
+  alert('Ankündigung konnte nicht bearbeitet werden: '+error.message);
+  return;
+ }
+
+ if(!data){
+  alert('Die Änderung wurde nicht gespeichert. Bitte prüfe die Supabase-Berechtigungen.');
+  return;
+ }
+
+ alert('Ankündigung erfolgreich bearbeitet.');
+ await loadAnnouncements();
+}
+
+async function deleteAnnouncement(id){
+ if(!canManage()){
+  alert('Nur Management, Owner und Leitungsebene dürfen Ankündigungen löschen.');
+  return;
+ }
+
+ if(!confirm('Möchtest du diese Ankündigung wirklich dauerhaft löschen?'))return;
+
+ const {data,error}=await db.from('staff_records')
+ .delete()
+ .eq('id',id)
+ .eq('module','announcement')
+ .select('id')
+ .maybeSingle();
+
+ if(error){
+  alert('Fehler beim Löschen: '+error.message);
+  return;
+ }
+
+ if(!data){
+  alert('Die Ankündigung wurde nicht gelöscht. Bitte prüfe die Supabase-Berechtigungen.');
+  return;
+ }
+
+ alert('Ankündigung erfolgreich gelöscht.');
+ await loadAnnouncements();
+}
+
+// DIENSTZEITEN
+function formatDuration(seconds){
+ seconds=Math.max(0,Math.floor(seconds||0));
+ const hours=Math.floor(seconds/3600),minutes=Math.floor((seconds%3600)/60),secs=seconds%60;
+ return String(hours).padStart(2,'0')+':'+String(minutes).padStart(2,'0')+':'+String(secs).padStart(2,'0');
+}
+
+function updateDutyTimer(){
+ const timer=document.getElementById('dutyTimer');
+ if(!activeDuty){timer.textContent='00:00:00';return}
+ timer.textContent=formatDuration((Date.now()-new Date(activeDuty.started_at).getTime())/1000);
+}
+
+async function loadMyDuty(){
+ if(!currentUser)return;
+ const {data,error}=await db.from('duty_entries')
+ .select('id,started_at,ended_at').eq('user_id',currentUser.id)
+ .is('ended_at',null).maybeSingle();
+
+ if(error){document.getElementById('dutyStatus').textContent='Fehler beim Laden deines Dienststatus: '+error.message;return}
+ activeDuty=data||null;renderDutyStatus();
+}
+
+function renderDutyStatus(){
+ const status=document.getElementById('dutyStatus');
+ const start=document.getElementById('startDutyButton');
+ const stop=document.getElementById('stopDutyButton');
+
+ if(activeDuty){
+  status.innerHTML='<span class="online">● Du bist aktuell im Dienst.</span>';
+  start.classList.add('hidden');stop.classList.remove('hidden');
+  if(dutyInterval)clearInterval(dutyInterval);
+  updateDutyTimer();dutyInterval=setInterval(updateDutyTimer,1000);
+ }else{
+  status.innerHTML='<span class="offline">● Du bist aktuell nicht im Dienst.</span>';
+  start.classList.remove('hidden');stop.classList.add('hidden');
+  document.getElementById('dutyTimer').textContent='00:00:00';
+  if(dutyInterval){clearInterval(dutyInterval);dutyInterval=null}
+ }
+}
+
+async function startDuty(){
+ if(!currentUser||!currentProfile||!approvedRoles.includes(currentProfile.role)){alert('Du bist nicht berechtigt, Dienst zu starten.');return}
+ if(activeDuty){alert('Du bist bereits im Dienst.');return}
+
+ const {data,error}=await db.from('duty_entries')
+ .insert({user_id:currentUser.id}).select('id,started_at,ended_at').single();
+
+ if(error){document.getElementById('dutyMessage').textContent='Dienst konnte nicht gestartet werden: '+error.message;return}
+ activeDuty=data;
+ document.getElementById('dutyMessage').textContent='Dein Dienst wurde gestartet.';
+ renderDutyStatus();await loadDutyOverview();
+}
+
+async function stopDuty(){
+ if(!activeDuty||!currentUser)return;
+ const {data,error}=await db.from('duty_entries')
+ .update({ended_at:new Date().toISOString()})
+ .eq('id',activeDuty.id).eq('user_id',currentUser.id)
+ .is('ended_at',null).select('id').maybeSingle();
+
+ if(error){document.getElementById('dutyMessage').textContent='Dienst konnte nicht beendet werden: '+error.message;return}
+ if(!data){document.getElementById('dutyMessage').textContent='Der Dienst konnte nicht beendet werden. Bitte aktualisiere die Seite.';return}
+
+ activeDuty=null;
+ document.getElementById('dutyMessage').textContent='Dein Dienst wurde beendet.';
+ renderDutyStatus();await loadDutyOverview();
+}
+
+async function loadDutyOverview(){
+ const list=document.getElementById('dutyOverview');if(!list)return;
+ list.textContent='Dienstzeiten werden geladen...';
+ const {data,error}=await db.rpc('get_duty_overview');
+
+ if(error){list.textContent='Fehler beim Laden der Dienstzeiten: '+error.message;return}
+ list.innerHTML='';
+ if(!data||!data.length){list.textContent='Noch keine Team-Dienstzeiten vorhanden.';return}
+
+ data.forEach(member=>{
+  const card=document.createElement('div');card.className='record';
+  const name=document.createElement('strong');name.textContent=member.display_name||'Teammitglied';card.appendChild(name);
+  const rank=document.createElement('p');rank.className='small';
+  rank.textContent=member.rank_name||roleNames[member.role]||member.role||'Teammitglied';card.appendChild(rank);
+  const total=document.createElement('p');total.textContent='Gesamte Dienstzeit: '+formatDuration(member.total_seconds);card.appendChild(total);
+
+  const status=document.createElement('p');
+  if(member.active_since){
+   status.innerHTML='<span class="online">● Aktuell im Dienst</span>';
+   const since=document.createElement('p');since.className='small';
+   since.textContent='Dienstbeginn: '+new Date(member.active_since).toLocaleString('de-DE');card.appendChild(since);
+  }else status.innerHTML='<span class="offline">● Nicht im Dienst</span>';
+
+  card.appendChild(status);list.appendChild(card);
+ });
+}
+
+// MITGLIEDERVERWALTUNG
+async function loadMembers(){
+ const list=document.getElementById('membersList');
+ const msg=document.getElementById('membersMessage');
+ list.innerHTML='';
+ msg.textContent='Mitglieder werden geladen...';
+
+ if(!canManageMembers()){
+  msg.textContent='Nur der aktive Owner darf die Mitgliederverwaltung verwenden.';
+  return;
+ }
+
+ const {data,error}=await db.rpc('get_owner_team');
+ if(error){msg.textContent='Fehler beim Laden: '+error.message;return}
+
+ const {data:securityRows,error:securityListError}=await db.rpc('owner_list_member_security_status');
+
+ const members=data||[];
+ msg.textContent=members.length+' Mitglieder gefunden.';
+ if(!members.length){list.textContent='Keine Mitglieder vorhanden.';return}
+
+ members.forEach(member=>{
+  const card=document.createElement('div');
+  card.className='member';
+
+  const heading=document.createElement('strong');
+  heading.textContent=member.display_name||'Unbekanntes Mitglied';
+  card.appendChild(heading);
+
+  const email=document.createElement('p');
+  email.className='small';
+  email.textContent='E-Mail: '+(member.email||'Keine E-Mail hinterlegt');
+  card.appendChild(email);
+
+  const id=document.createElement('p');
+  id.className='small';
+  id.textContent='Benutzer-ID: '+member.id;
+  card.appendChild(id);
+
+  const nameLabel=document.createElement('label');
+  nameLabel.textContent='Benutzername';
+  card.appendChild(nameLabel);
+
+  const nameInput=document.createElement('input');
+  nameInput.value=member.display_name||'';
+  nameInput.maxLength=40;
+  nameInput.placeholder='Benutzername';
+  card.appendChild(nameInput);
+
+  const roleLabel=document.createElement('label');
+  roleLabel.textContent='Teamrolle';
+  card.appendChild(roleLabel);
+
+  const roleSelect=document.createElement('select');
+  const roleOptions=[
+   ['pending','Ausstehend'],
+   ['serverteam','———Serverteam———'],
+   ['highteam','———Highteam———'],
+   ['leitungsebene','———Leitungsebene———'],
+   ['staff','Staff'],
+   ['moderator','Moderator'],
+   ['management','Management'],
+   ['owner','Owner']
+  ];
+
+  roleOptions.forEach(([value,label])=>{
+   const option=document.createElement('option');
+   option.value=value;
+   option.textContent=label;
+   roleSelect.appendChild(option);
+  });
+
+  roleSelect.value=roleNames[member.role]?member.role:'pending';
+  card.appendChild(roleSelect);
+
+  const rankLabel=document.createElement('label');
+  rankLabel.textContent='Teamrang / eigene Rangbezeichnung';
+  card.appendChild(rankLabel);
+
+  const rankInput=document.createElement('input');
+  rankInput.value=member.rank_name||'';
+  rankInput.placeholder='z. B. Administrator, Supporter, Projektleitung';
+  card.appendChild(rankInput);
+
+  const saveButton=document.createElement('button');
+  saveButton.textContent='Änderungen speichern';
+  saveButton.onclick=()=>saveMemberSettings(
+   member.id,
+   nameInput.value,
+   roleSelect.value,
+   rankInput.value
+  );
+  card.appendChild(saveButton);
+
+  const state=document.createElement('p');
+  if(member.role==='pending'){
+   state.innerHTML='<span class="tag warning-tag">AUSSTEHEND</span>';
+  }else if(member.is_active===false){
+   state.innerHTML='<span class="tag ban-tag">GESPERRT</span>';
+   if(member.ban_until)state.textContent+=' Gesperrt bis: '+new Date(member.ban_until).toLocaleString('de-DE');
+   else state.textContent+=' Dauerhafte Sperre';
+   if(member.ban_reason)state.textContent+=' | Grund: '+member.ban_reason;
+  }else{
+   state.innerHTML='<span class="tag">AKTIV</span>';
+  }
+  card.appendChild(state);
+
+  if(isOwner()&&member.role!=='pending'){
+   const securityDivider=document.createElement('hr');
+   card.appendChild(securityDivider);
+   const securityHeading=document.createElement('h3');
+   securityHeading.textContent='Persönliche Sicherheitskontrolle';
+   card.appendChild(securityHeading);
+
+   const securityStatus=document.createElement('p');
+   securityStatus.className='small';
+   const securityRow=!securityListError&&(securityRows||[]).find(row=>row.user_id===member.id);
+   if(securityListError){
+    securityStatus.textContent='Sicherheitsstatus konnte nicht geladen werden: '+securityListError.message;
+   }else if(!securityRow||!securityRow.has_code){
+    securityStatus.textContent='Noch kein Sicherheitscode eingerichtet.';
+   }else if(securityRow.verified_at){
+    securityStatus.textContent='Verifiziert am '+new Date(securityRow.verified_at).toLocaleString('de-DE');
+   }else{
+    securityStatus.textContent='Code vorhanden – Sicherheitskontrolle steht noch aus.';
+   }
+   card.appendChild(securityStatus);
+
+   const issueCodeButton=document.createElement('button');
+   issueCodeButton.className='success';
+   issueCodeButton.textContent=securityRow&&securityRow.has_code?'Sicherheitscode ändern':'Sicherheitscode erstellen';
+   issueCodeButton.onclick=()=>createMemberSecurityCode(member.id,member.display_name||'Mitglied');
+   card.appendChild(issueCodeButton);
+
+   if(securityRow&&securityRow.has_code){
+    const resetSecurityButton=document.createElement('button');
+    resetSecurityButton.className='warning';
+    resetSecurityButton.textContent='Sicherheitskontrolle zurücksetzen';
+    resetSecurityButton.onclick=()=>resetMemberSecurity(member.id,member.display_name||'Mitglied');
+    card.appendChild(resetSecurityButton);
+   }
+  }
+
+  if(member.role==='pending'){
+   const approveButton=document.createElement('button');
+   approveButton.className='success';
+   approveButton.textContent='Konto freischalten';
+   approveButton.onclick=()=>approveMember(
+    member.id,
+    nameInput.value,
+    roleSelect.value==='pending'?'staff':roleSelect.value,
+    rankInput.value
+   );
+   card.appendChild(approveButton);
+  }
+
+  if(isOwner()&&member.id!==currentUser.id&&member.role!=='owner'){
+   const separator=document.createElement('hr');
+   card.appendChild(separator);
+
+   const banTitle=document.createElement('h3');
+   banTitle.textContent='Webseiten-Zugang sperren';
+   card.appendChild(banTitle);
+
+   const minutesLabel=document.createElement('label');
+   minutesLabel.textContent='Sperrdauer in Minuten';
+   card.appendChild(minutesLabel);
+
+   const minutes=document.createElement('input');
+   minutes.type='number';
+   minutes.min='1';
+   minutes.max='525600';
+   minutes.placeholder='z. B. 60';
+   card.appendChild(minutes);
+
+   const reason=document.createElement('input');
+   reason.placeholder='Grund der Sperre';
+   card.appendChild(reason);
+
+   const tempButton=document.createElement('button');
+   tempButton.className='warning';
+   tempButton.textContent='Für Minuten sperren';
+   tempButton.onclick=()=>suspendMember(member.id,minutes.value,reason.value);
+   card.appendChild(tempButton);
+
+   const permanentButton=document.createElement('button');
+   permanentButton.className='danger';
+   permanentButton.textContent='Dauerhaft sperren';
+   permanentButton.onclick=()=>suspendMember(member.id,null,reason.value);
+   card.appendChild(permanentButton);
+
+   if(member.is_active===false){
+    const unlock=document.createElement('button');
+    unlock.className='success';
+    unlock.textContent='Sperre aufheben';
+    unlock.onclick=()=>unsuspendMember(member.id);
+    card.appendChild(unlock);
+   }
+
+   const deleteButton=document.createElement('button');
+   deleteButton.className='danger';
+   deleteButton.textContent='Konto dauerhaft löschen';
+   deleteButton.onclick=()=>deleteMember(member.id,member.display_name||'dieses Mitglied');
+   card.appendChild(deleteButton);
+  }
+
+  if(member.id===currentUser.id&&member.role==='owner'){
+   const note=document.createElement('p');
+   note.className='small';
+   note.textContent='Dein eigenes Owner-Konto kann hier nicht gesperrt oder gelöscht werden.';
+   card.appendChild(note);
+  }
+
+  list.appendChild(card);
+ });
+}
+
+// SICHERHEITSCODES DURCH DEN OWNER VERWALTEN
+async function createMemberSecurityCode(id,name){
+ if(!isOwner()){alert('Nur der Owner darf Sicherheitscodes verwalten.');return}
+ if(!confirm('Möchtest du einen neuen Sicherheitscode für '+name+' erstellen? Der bisherige Code wird dadurch ungültig.'))return;
+ const {data,error}=await db.rpc('owner_create_member_security_code',{p_user_id:id});
+ if(error){alert('Sicherheitscode konnte nicht erstellt werden: '+error.message);return}
+ if(!data||!data.code){alert('Es wurde kein Sicherheitscode zurückgegeben.');return}
+ alert('Neuer Sicherheitscode für '+name+':\n\n'+data.code+'\n\nBitte übermittle den Code sicher an das Mitglied. Er wird nur jetzt angezeigt.');
+ await loadMembers();
+}
+
+async function resetMemberSecurity(id,name){
+ if(!isOwner()){alert('Nur der Owner darf die Sicherheitskontrolle zurücksetzen.');return}
+ if(!confirm('Die Sicherheitskontrolle von '+name+' zurücksetzen? Der bisherige Code bleibt gültig, muss aber erneut eingegeben werden.'))return;
+ const {data,error}=await db.rpc('owner_reset_member_security_check',{p_user_id:id});
+ if(error){alert('Sicherheitskontrolle konnte nicht zurückgesetzt werden: '+error.message);return}
+ if(data!==true){alert('Es wurde keine Sicherheitskontrolle zurückgesetzt.');return}
+ alert('Die Sicherheitskontrolle von '+name+' wurde zurückgesetzt.');
+ await loadMembers();
+}
+
+// SPEICHERN VON MITGLIEDERN ÜBER DIE SUPABASE-RPC
+async function saveMemberSettings(id,newName,newRole,newRank){
+ if(!isOwner()){alert('Nur der Owner darf Mitglieder bearbeiten.');return}
+
+ const username=newName.trim();
+ const rank=newRank.trim();
+
+ if(username.length<3||username.length>40){
+  alert('Der Benutzername muss zwischen 3 und 40 Zeichen lang sein.');
+  return;
+ }
+
+ if(!Object.keys(roleNames).includes(newRole)){
+  alert('Diese Rolle ist ungültig.');
+  return;
+ }
+
+ if(id===currentUser.id&&newRole!=='owner'){
+  alert('Du kannst dir selbst nicht den Owner-Rang entziehen.');
+  return;
+ }
+
+ if(newRole==='owner'&&!isOwner()){
+  alert('Nur der Owner darf Owner-Rechte vergeben.');
+  return;
+ }
+
+ const {data,error}=await db.rpc('owner_update_team_member',{
+  p_user_id:id,
+  p_display_name:username,
+  p_role:newRole,
+  p_rank_name:rank
+ });
+
+ if(error){
+  alert('Änderungen konnten nicht gespeichert werden: '+error.message);
+  return;
+ }
+
+ if(data!==true){
+  alert('Es wurde kein Mitglied geändert. Bitte aktualisiere die Seite.');
+  return;
+ }
+
+ alert('Benutzername, Teamrolle und Teamrang wurden gespeichert.');
+
+ if(id===currentUser.id){
+  await openDashboard(currentUser);
+ }
+
+ await loadMembers();
+}
+
+// KONTO FREISCHALTEN ÜBER DIE SUPABASE-RPC
+async function approveMember(id,name,role,rank){
+ if(!isOwner()){
+  alert('Nur der Owner darf Konten freischalten.');
+  return;
+ }
+
+ if(!approvedRoles.includes(role)){
+  alert('Bitte wähle zuerst eine gültige Teamrolle aus.');
+  return;
+ }
+
+ if(role==='owner'&&!isOwner()){
+  alert('Nur der Owner darf Owner-Rechte vergeben.');
+  return;
+ }
+
+ if(!name||name.trim().length<3){
+  alert('Der Benutzername muss mindestens 3 Zeichen lang sein.');
+  return;
+ }
+
+ if(!confirm('Möchtest du dieses Konto wirklich freischalten und die Rolle '+(roleNames[role]||role)+' vergeben?'))return;
+
+ const {data,error}=await db.rpc('owner_update_team_member',{
+  p_user_id:id,
+  p_display_name:name.trim(),
+  p_role:role,
+  p_rank_name:(rank||'').trim()
+ });
+
+ if(error){
+  alert('Konto konnte nicht freigeschaltet werden: '+error.message);
+  return;
+ }
+
+ if(data!==true){
+  alert('Die Freischaltung wurde nicht durchgeführt. Bitte lade die Mitgliederliste neu.');
+  return;
+ }
+
+ alert('Das Konto wurde erfolgreich freigeschaltet.');
+ await loadMembers();
+}
+
+// MITGLIEDER SPERREN ÜBER DIE SUPABASE-RPC
+async function suspendMember(id,minutes,reason){
+ if(!isOwner()){
+  alert('Nur der Owner darf Mitglieder sperren.');
+  return;
+ }
+
+ if(id===currentUser.id){
+  alert('Du kannst dich nicht selbst sperren.');
+  return;
+ }
+
+ let until=null;
+
+ if(minutes!==null){
+  const value=Number(minutes);
+
+  if(!Number.isInteger(value)||value<1||value>525600){
+   alert('Bitte eine Minutenzahl zwischen 1 und 525600 eingeben.');
+   return;
+  }
+
+  until=new Date(Date.now()+value*60000).toISOString();
+ }
+
+ const {data,error}=await db.rpc('owner_suspend_team_member',{
+  p_user_id:id,
+  p_ban_until:until,
+  p_ban_reason:reason.trim()||'Keine Begründung angegeben'
+ });
+
+ if(error){
+  alert('Sperren fehlgeschlagen: '+error.message);
+  return;
+ }
+
+ if(data!==true){
+  alert('Die Sperre wurde nicht gespeichert.');
+  return;
+ }
+
+ alert(until?'Mitglied wurde zeitlich begrenzt gesperrt.':'Mitglied wurde dauerhaft gesperrt.');
+ await loadMembers();
+}
+
+// SPERRE AUFHEBEN ÜBER DIE SUPABASE-RPC
+async function unsuspendMember(id){
+ if(!isOwner()){
+  alert('Nur der Owner darf Sperren aufheben.');
+  return;
+ }
+
+ if(!confirm('Möchtest du dieses Mitglied wieder freischalten?'))return;
+
+ const {data,error}=await db.rpc('owner_unsuspend_team_member',{
+  p_user_id:id
+ });
+
+ if(error){
+  alert('Freigabe fehlgeschlagen: '+error.message);
+  return;
+ }
+
+ if(data!==true){
+  alert('Die Sperre konnte nicht aufgehoben werden.');
+  return;
+ }
+
+ alert('Mitglied wurde wieder freigeschaltet.');
+ await loadMembers();
+}
+
+async function deleteMember(id,name){
+ if(!isOwner()){alert('Nur der Owner darf Konten löschen.');return}
+ if(id===currentUser.id){alert('Du kannst dein eigenes Konto nicht löschen.');return}
+
+ const confirmation=prompt(
+  'Du bist dabei, das Konto von '+name+' dauerhaft zu löschen.\nTippe LÖSCHEN zur Bestätigung:'
+ );
+ if(confirmation!=='LÖSCHEN')return;
+
+ const {data,error}=await db.functions.invoke('owner-delete-user',{body:{user_id:id}});
+ if(error){alert('Löschen fehlgeschlagen: '+error.message);return}
+ alert(data?.message||'Benutzerkonto wurde gelöscht.');
+ await loadMembers();
+}
+
+// EINLADUNGSCODES - NUR FÜR DEN OWNER
+async function loadInviteCodes(){
+ const list=document.getElementById('inviteCodesList');
+ const message=document.getElementById('inviteCodesMessage');
+ if(!isOwner()){
+  message.textContent='Nur der Owner darf Einladungscodes verwalten.';
+  return;
+ }
+ list.textContent='Einladungscodes werden geladen...';
+ const {data,error}=await db.rpc('owner_list_invite_codes');
+ if(error){
+  list.textContent='Fehler beim Laden: '+error.message;
+  return;
+ }
+ list.innerHTML='';
+ const codes=data||[];
+ if(!codes.length){
+  list.textContent='Es wurden noch keine Einladungscodes erstellt.';
+  return;
+ }
+ codes.forEach(item=>{
+  const card=document.createElement('div');
+  card.className='record';
+  const heading=document.createElement('strong');
+  heading.textContent=item.label||'Einladung ohne Bezeichnung';
+  card.appendChild(heading);
+  const created=document.createElement('p');
+  created.className='small';
+  created.textContent='Erstellt: '+(item.created_at?new Date(item.created_at).toLocaleString('de-DE'):'Unbekannt');
+  card.appendChild(created);
+  const status=document.createElement('p');
+  if(item.revoked_at){
+   status.textContent='Status: Widerrufen';
+  }else if(item.used_at){
+   status.textContent='Status: Bereits verwendet ('+new Date(item.used_at).toLocaleString('de-DE')+')';
+  }else{
+   status.textContent='Status: Noch nicht verwendet';
+  }
+  card.appendChild(status);
+  if(!item.used_at&&!item.revoked_at){
+   const revoke=document.createElement('button');
+   revoke.className='danger';
+   revoke.textContent='Code widerrufen';
+   revoke.onclick=()=>revokeInviteCode(item.id);
+   card.appendChild(revoke);
+  }
+  list.appendChild(card);
+ });
+}
+
+async function createInviteCode(){
+ if(!isOwner()){alert('Nur der Owner darf Einladungscodes erstellen.');return}
+ const label=document.getElementById('inviteCodeLabel').value.trim();
+ const message=document.getElementById('inviteCodesMessage');
+ message.textContent='Einladungscode wird erstellt...';
+ const {data,error}=await db.rpc('owner_create_invite_code',{p_label:label||null});
+ if(error){
+  message.textContent='Fehler beim Erstellen: '+error.message;
+  return;
+ }
+ const result=Array.isArray(data)?data[0]:data;
+ if(!result||!result.code){
+  message.textContent='Es wurde kein Einladungscode zurückgegeben.';
+  return;
+ }
+ document.getElementById('inviteCodeLabel').value='';
+ message.textContent='Einladungscode wurde erstellt. Er wird nur jetzt angezeigt.';
+ alert('NEUER EINLADUNGSCODE\n\n'+result.code+'\n\nBitte kopiere und übermittle ihn an die eingeladene Person. Der Code wird später nicht erneut angezeigt.');
+ await loadInviteCodes();
+}
+
+async function revokeInviteCode(id){
+ if(!isOwner()){alert('Nur der Owner darf Einladungscodes widerrufen.');return}
+ if(!confirm('Möchtest du diesen unbenutzten Einladungscode wirklich widerrufen?'))return;
+ const {data,error}=await db.rpc('owner_revoke_invite_code',{p_invite_id:id});
+ if(error){alert('Code konnte nicht widerrufen werden: '+error.message);return}
+ if(data!==true){alert('Der Code wurde nicht widerrufen.');return}
+ alert('Einladungscode wurde widerrufen.');
+ await loadInviteCodes();
+}
+
+async function logout(){
+ if(db)await db.auth.signOut();
+ currentUser=null;currentProfile=null;
+ if(dutyInterval)clearInterval(dutyInterval);
+ if(accessCheckInterval)clearInterval(accessCheckInterval);
+ location.reload();
+}
+
+function showPage(id){
+ document.querySelectorAll('.page').forEach(page=>page.classList.add('hidden'));
+
+ if(id==='members'&&!canManageMembers()){
+  alert('Nur der Owner darf die Mitgliederverwaltung verwenden.');
+  return;
+ }
+ if(id==='inviteCodes'&&!isOwner()){
+  alert('Nur der Owner darf Einladungscodes verwalten.');
+  return;
+ }
+
+ document.getElementById(id).classList.remove('hidden');
+
+ if(id==='sanctions')loadSanctions();
+ if(id==='notes')loadNotes();
+ if(id==='announcements')loadAnnouncements();
+ if(id==='members')loadMembers();
+ if(id==='inviteCodes')loadInviteCodes();
+ if(id==='duty'){loadMyDuty();loadDutyOverview()}
+}
+
+window.addEventListener('load',()=>{
+ const url=localStorage.getItem('hcrp_url');
+ const key=localStorage.getItem('hcrp_key');
+
+ if(url&&key){
+  db=window.supabase.createClient(url,key);
+  document.getElementById('setup').classList.add('hidden');
+  showLogin();
+  checkSession();
+ }
+});
+</script>
+</body>
+</html>
